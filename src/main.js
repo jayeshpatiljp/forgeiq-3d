@@ -62,13 +62,23 @@ function createScene(){
   const warm=new THREE.PointLight(palette.orange,42,28);warm.position.set(-5,1,-28);scene.add(warm);
   scene.add(world);
   const steel=makeSteelMaterial(), dark=new THREE.MeshStandardMaterial({color:0x182630,metalness:.82,roughness:.38}), edgeMat=new THREE.MeshStandardMaterial({color:0x9ab2bd,metalness:.9,roughness:.25});
-  // Laser-cut logo: a procedural extruded industrial monogram, framed by calibration rails.
-  const logo=new THREE.Group();const frameMat=new THREE.MeshStandardMaterial({color:palette.lime,metalness:.6,roughness:.25,emissive:palette.lime,emissiveIntensity:.28});
-  const strokes=[[.0,0,.18,2.25],[.0,2.07,1.18,.18],[.0,1.05,.92,.16],[.0,0,1.18,.18],[1.0,.15,.18,1.0],[.82,1.07,.35,.18]];
-  strokes.forEach(([x,y,w,h])=>{const m=box(w,h,.18,frameMat,x-0.55,y-1.05,0);logo.add(m);});
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(.52,.09,12,64),edgeMat);ring.position.set(1.0,.05,0);logo.add(ring);
-  const cut=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.2),frameMat);cut.position.set(1.38,-.35,0);logo.add(cut);
-  logo.position.set(-.7,.1,0);world.add(logo);animated.logo=logo;
+  // Procedural extruded FORGEIQ wordmark: a seven-glyph cut-steel stencil.
+  const logo=new THREE.Group();
+  const frameMat=new THREE.MeshStandardMaterial({color:palette.lime,metalness:.65,roughness:.22,emissive:palette.lime,emissiveIntensity:.24});
+  const hotMat=new THREE.MeshBasicMaterial({color:palette.orange});
+  const glyphs=new THREE.Group();
+  const stroke=(g,x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy);const mesh=box(len,.115,.2,frameMat,(x1+x2)/2,(y1+y2)/2,0);mesh.rotation.z=Math.atan2(dy,dx);g.add(mesh);};
+  const ring=(g,x,y,r=.43)=>{const mesh=new THREE.Mesh(new THREE.TorusGeometry(r,.075,10,48),frameMat);mesh.position.set(x,y,0);g.add(mesh);};
+  const glyph=(x,draw)=>{const g=new THREE.Group();draw(g);g.position.x=x;glyphs.add(g);};
+  glyph(-3.65,g=>{stroke(g,-.42,0,-.42,1.35);stroke(g,-.42,1.3,.43,1.3);stroke(g,-.42,.73,.25,.73);});
+  glyph(-2.55,g=>ring(g,0,.67));
+  glyph(-1.45,g=>{stroke(g,-.42,0,-.42,1.35);stroke(g,-.42,1.3,.28,1.3);stroke(g,-.42,.73,.25,.73);stroke(g,.25,.73,.4,.98);stroke(g,.4,.98,.25,1.25);stroke(g,.25,.73,.48,0);});
+  glyph(-.35,g=>{ring(g,0,.67);stroke(g,.02,.58,.43,.58);stroke(g,.43,.58,.43,.12);});
+  glyph(.75,g=>{stroke(g,-.42,0,-.42,1.35);stroke(g,-.42,1.3,.42,1.3);stroke(g,-.42,.68,.3,.68);stroke(g,-.42,0,.42,0);});
+  glyph(1.85,g=>{stroke(g,0,0,0,1.35);stroke(g,-.32,1.3,.32,1.3);stroke(g,-.32,0,.32,0);});
+  glyph(2.95,g=>{ring(g,0,.67);stroke(g,.12,.2,.55,-.2);});
+  logo.add(glyphs);logo.position.set(0,.15,0);logo.scale.setScalar(.92);world.add(logo);animated.logo=logo;
+  const laserTrace=box(9,.025,.025,hotMat,-4.5,.1,.3);laserTrace.material.transparent=true;laserTrace.material.opacity=.85;logo.add(laserTrace);animated.laserTrace=laserTrace;
   const railMat=new THREE.MeshStandardMaterial({color:0x354955,metalness:.8,roughness:.4});
   for(let i=0;i<4;i++){const rail=box(7.4,.045,.08,railMat,0,-1.65-i*.15,-8);world.add(rail);}
   // Cutting bed and procedural steel sheet.
@@ -135,7 +145,7 @@ function initScroll(){
 function animate(){
   frame=requestAnimationFrame(animate);const elapsed=clock.getElapsedTime();
   if(animated.head){animated.head.position.x=-2.8+((elapsed*.7)%5.6);animated.head.position.z=-1.2+Math.sin(elapsed*1.2)*.7;}
-  if(animated.logo){animated.logo.rotation.y=Math.sin(elapsed*.4)*.035;}
+  if(animated.logo){animated.logo.rotation.y=Math.sin(elapsed*.4)*.035;}if(animated.laserTrace){animated.laserTrace.position.x=-4.5+((elapsed*.8)%9);}
   if(animated.gear)animated.gear.rotation.z=elapsed*.08;
   if(animated.particles)animated.particles.rotation.z=-elapsed*.025;
   if(animated.sparks.length){for(const s of animated.sparks){const a=s.geo.attributes.position;for(let i=0;i<s.count;i++){let y=a.array[i*3+1];y+=s.vel[i*3+1];if(y>.9){y=-.15;a.array[i*3]=(Math.random()-.5)*.16;a.array[i*3+2]=(Math.random()-.5)*.16;}a.array[i*3+1]=y;}a.needsUpdate=true;}}
