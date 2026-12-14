@@ -3,6 +3,7 @@ import gsap from 'gsap';
 import { initScrollExperience } from './interaction/scroll.js';
 import './style.css';
 import { siteConfig } from './config/site.config.js';
+import { createBrushedSteelMaterial, createPrecisionPart, createSheetMetalPanel, createStudioEnvironment, createPrecisionGear, createMountingBracket } from './scene/industrial-models.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = document.querySelector('#webgl');
@@ -29,37 +30,19 @@ const world = new THREE.Group();
 const animated = { parts: [], sparks: [], logo: null, head: null, sheet: null, gear: null, bracket: null, particles: null };
 const palette = { lime:0xc5f36b, cyan:0x68d9e8, orange:0xff9c55, steel:0x6d8795, dark:0x182631 };
 
-function makeSteelMaterial(){
-  return new THREE.ShaderMaterial({
-    uniforms:{uTime:{value:0},uTint:{value:new THREE.Color(0x78909c)}},
-    vertexShader:`varying vec3 vPos; varying vec3 vNormal; void main(){vPos=position;vNormal=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`uniform float uTime;uniform vec3 uTint;varying vec3 vPos;varying vec3 vNormal;void main(){float brush=sin(vPos.x*165.0+sin(vPos.y*8.0)*1.5)*0.035;float bands=sin(vPos.y*2.2+uTime*.15)*.025;vec3 n=normalize(vNormal);float light=.28+.55*max(dot(n,normalize(vec3(-.4,.8,.7))),0.0);float rim=pow(1.0-abs(n.z),2.0)*.25;vec3 col=uTint*(light+brush+bands+rim);gl_FragColor=vec4(col,1.0);}`
-  });
-}
 function box(w,h,d,mat,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m;}
-function makePart(index,material){
-  const group=new THREE.Group();
-  const w=1.05+(index%3)*.28,h=.68+((index+1)%3)*.19;
-  const shape=new THREE.Shape();shape.moveTo(-w/2,-h/2);shape.lineTo(w/2,-h/2);shape.lineTo(w/2,h*.12);shape.lineTo(w*.18,h/2);shape.lineTo(-w/2,h/2);shape.closePath();
-  const hole=new THREE.Path();hole.absellipse(0,0,.12,.12,0,Math.PI*2,true);shape.holes.push(hole);
-  const geo=new THREE.ExtrudeGeometry(shape,{depth:.055,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.018,bevelThickness:.012});
-  const mesh=new THREE.Mesh(geo,material);mesh.rotation.x=-Math.PI/2;group.add(mesh);
-  const edge=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xc5f36b,transparent:true,opacity:.4}));
-  edge.rotation.copy(mesh.rotation);group.add(edge);
-  return group;
-}
 function createScene(){
   try{renderer=new THREE.WebGLRenderer({canvas,antialias:innerWidth>700,alpha:true,powerPreference:'high-performance'});}catch(e){document.documentElement.classList.add('webgl-fallback');boot.classList.add('done');return;}
   renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.35:1.8));
   renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
-  scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x090e14,.018);
+  scene=new THREE.Scene();scene.environment=createStudioEnvironment(renderer);scene.environmentIntensity=1.15;scene.fog=new THREE.FogExp2(0x090e14,.018);
   camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,180);camera.position.set(0,1.8,12);camera.lookAt(0,0,0);
   scene.add(new THREE.HemisphereLight(0xc4e7ef,0x101720,1.45));
   const key=new THREE.DirectionalLight(0xe4f4ff,3.2);key.position.set(-5,9,8);scene.add(key);
   const rim=new THREE.PointLight(palette.cyan,55,30);rim.position.set(5,4,-10);scene.add(rim);
   const warm=new THREE.PointLight(palette.orange,42,28);warm.position.set(-5,1,-28);scene.add(warm);
   scene.add(world);
-  const steel=makeSteelMaterial(), dark=new THREE.MeshStandardMaterial({color:0x182630,metalness:.82,roughness:.38}), edgeMat=new THREE.MeshStandardMaterial({color:0x9ab2bd,metalness:.9,roughness:.25});
+  const steel=createBrushedSteelMaterial(), dark=new THREE.MeshStandardMaterial({color:0x182630,metalness:.82,roughness:.38}), edgeMat=new THREE.MeshStandardMaterial({color:0x9ab2bd,metalness:.9,roughness:.25});
   // Procedural extruded FORGEIQ wordmark: a seven-glyph cut-steel stencil.
   const logo=new THREE.Group();
   const frameMat=new THREE.MeshStandardMaterial({color:palette.lime,metalness:.65,roughness:.22,emissive:palette.lime,emissiveIntensity:.24});
@@ -83,7 +66,7 @@ function createScene(){
   const bed=new THREE.Group();bed.position.z=-13;world.add(bed);
   const base=box(8,.28,5,dark,0,-.75,0);bed.add(base);
   for(let x=-3.6;x<=3.6;x+=.36){const slat=box(.045,.15,4.5,edgeMat,x,-.52,0);bed.add(slat);}
-  const sheet=new THREE.Mesh(new THREE.BoxGeometry(6.6,.065,4.1,64,1,40),steel);sheet.position.y=-.39;bed.add(sheet);animated.sheet=sheet;
+  const sheet=createSheetMetalPanel(steel);sheet.position.y=-.39;bed.add(sheet);animated.sheet=sheet;
   const headGroup=new THREE.Group();headGroup.position.set(-2.8,.55,-1.2);bed.add(headGroup);
   const bridge=box(.65,.18,.55,edgeMat,0,.15,0);headGroup.add(bridge);
   const nozzle=new THREE.Mesh(new THREE.ConeGeometry(.17,.48,8),new THREE.MeshStandardMaterial({color:0x243640,metalness:.8,roughness:.2}));nozzle.position.y=-.18;headGroup.add(nozzle);animated.head=headGroup;
@@ -95,16 +78,16 @@ function createScene(){
   const sparks=new THREE.Points(sparksGeo,new THREE.PointsMaterial({color:palette.orange,size:.055,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false}));headGroup.add(sparks);animated.sparks.push({geo:sparksGeo,vel,count:sparkCount});
   // Six precision parts arranged as an exploded service constellation.
   const parts=new THREE.Group();parts.position.set(0,0,-24);world.add(parts);
-  for(let i=0;i<6;i++){const part=makePart(i,steel);part.position.set((i%3-1)*2.1,((i/3|0)-.5)*1.9,0);part.rotation.z=(i-2.5)*.08;parts.add(part);animated.parts.push(part);}
+  for(let i=0;i<6;i++){const part=createPrecisionPart(i,steel);part.position.set((i%3-1)*2.1,((i/3|0)-.5)*1.9,0);part.rotation.z=(i-2.5)*.08;parts.add(part);animated.parts.push(part);}
   // Nesting scene: six parts converge onto a gridded sheet.
   const nest=new THREE.Group();nest.position.set(0,-.1,-36);world.add(nest);
   const nestBase=box(7.2,.12,4.8,dark,0,-.5,0);nest.add(nestBase);
-  for(let i=0;i<6;i++){const p=makePart(i,edgeMat);p.position.set((i%3-1)*1.65,-.38,((i/3|0)-.5)*1.35);p.rotation.y=(i%2)*.03;nest.add(p);}
+  for(let i=0;i<6;i++){const p=createPrecisionPart(i,edgeMat);p.position.set((i%3-1)*1.65,-.38,((i/3|0)-.5)*1.35);p.rotation.y=(i%2)*.03;nest.add(p);}
   for(let x=-3.3;x<=3.3;x+=.3){const l=box(.012,.01,4.5,railMat,x,-.42,0);nest.add(l);}
   // Method path: part travels through four illuminated measurement gates.
   const method=new THREE.Group();method.position.set(0,0,-49);world.add(method);
   for(let i=0;i<4;i++){const gate=new THREE.Mesh(new THREE.TorusGeometry(1.15,.025,8,64),new THREE.MeshBasicMaterial({color:[palette.lime,palette.cyan,palette.orange,palette.lime][i]}));gate.position.set((i-1.5)*2.15,0,-i*.35);method.add(gate);}
-  const traveller=makePart(2,steel);traveller.position.set(-3.3,.0,0);method.add(traveller);animated.traveller=traveller;
+  const traveller=createPrecisionPart(2,steel);traveller.position.set(-3.3,.0,0);method.add(traveller);animated.traveller=traveller;
   // Program: floating proposal slab.
   const program=new THREE.Group();program.position.set(0,0,-63);world.add(program);
   const slab=box(4.4,2.8,.18,dark);program.add(slab);
@@ -112,10 +95,8 @@ function createScene(){
   for(let i=0;i<5;i++){const line=box(2.9-i*.2,.018,.025,edgeMat,-.25,.35-i*.38,.12);program.add(line);}
   // Contact: procedural gear + bracket with GPU particle halo.
   const contact=new THREE.Group();contact.position.set(0,0,-77);world.add(contact);
-  const gear=new THREE.Mesh(new THREE.TorusGeometry(1.35,.22,14,48),edgeMat);gear.position.set(-2.1,.1,0);contact.add(gear);
-  for(let i=0;i<12;i++){const tooth=box(.32,.42,.24,edgeMat,-2.1+Math.cos(i*Math.PI/6)*1.48,.1+Math.sin(i*Math.PI/6)*1.48,0);tooth.rotation.z=i*Math.PI/6;contact.add(tooth);}
-  const bracketShape=new THREE.Shape();bracketShape.moveTo(0,0);bracketShape.lineTo(2.1,0);bracketShape.lineTo(2.1,.3);bracketShape.lineTo(.38,.3);bracketShape.lineTo(.38,1.55);bracketShape.lineTo(0,1.55);bracketShape.closePath();
-  const bracket=new THREE.Mesh(new THREE.ExtrudeGeometry(bracketShape,{depth:.16,bevelEnabled:true,bevelSize:.04,bevelThickness:.04,bevelSegments:2}),edgeMat);bracket.position.set(.5,-.65,0);contact.add(bracket);animated.gear=gear;animated.bracket=bracket;
+  const gear=createPrecisionGear(edgeMat);gear.position.set(-2.1,.1,0);contact.add(gear);
+  const bracket=createMountingBracket(edgeMat);bracket.position.set(.5,-.65,0);contact.add(bracket);animated.gear=gear;animated.bracket=bracket;
   const pCount=1400,pGeo=new THREE.BufferGeometry(),pPos=new Float32Array(pCount*3),pCol=new Float32Array(pCount*3);
   for(let i=0;i<pCount;i++){const a=Math.random()*Math.PI*2,r=1.8+Math.random()*2.6;pPos[i*3]=Math.cos(a)*r;pPos[i*3+1]=Math.sin(a)*r;pPos[i*3+2]=(Math.random()-.5)*1.4;const c=new THREE.Color(Math.random()>.55?palette.orange:palette.cyan);pCol.set([c.r,c.g,c.b],i*3);}
   pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));pGeo.setAttribute('color',new THREE.BufferAttribute(pCol,3));
