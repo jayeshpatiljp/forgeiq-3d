@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import Lenis from 'lenis';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { initScrollExperience } from './interaction/scroll.js';
 import './style.css';
 import { siteConfig } from './config/site.config.js';
 
-gsap.registerPlugin(ScrollTrigger);
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = document.querySelector('#webgl');
 const boot = document.querySelector('#boot');
@@ -25,7 +23,7 @@ form.addEventListener('submit', event => {
   form.reset();
 });
 
-let renderer, scene, camera, frame = 0, lenis;
+let renderer, scene, camera, frame = 0;
 const clock = new THREE.Clock();
 const world = new THREE.Group();
 const animated = { parts: [], sparks: [], logo: null, head: null, sheet: null, gear: null, bracket: null, particles: null };
@@ -125,23 +123,11 @@ function createScene(){
   // Floor grid and soft light shafts.
   const grid=new THREE.GridHelper(180,90,0x29404b,0x1b2a34);grid.position.set(0,-2.1,-37);scene.add(grid);
   window.addEventListener('resize',onResize,{passive:true});
-  initScroll();
+  initScrollExperience(camera, { reducedMotion: reduced });
   boot.classList.add('done');
   animate();
 }
 function onResize(){if(!renderer||!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.25:1.8));renderer.setSize(innerWidth,innerHeight,false);}
-function initScroll(){
-  if(!reduced){lenis=new Lenis({duration:1.05,smoothWheel:true,touchMultiplier:1.15});lenis.on('scroll',ScrollTrigger.update);gsap.ticker.add(t=>lenis.raf(t*1000));gsap.ticker.lagSmoothing(0);}
-  const cameraStops=[{z:12,x:0,y:1.8},{z:-8,x:0,y:1.1},{z:-19,x:0,y:1.0},{z:-32,x:0,y:1.4},{z:-45,x:0,y:1.1},{z:-58,x:0,y:1.1},{z:-70,x:0,y:1.2}];
-  const timeline=gsap.timeline({scrollTrigger:{trigger:'main',start:'top top',end:'bottom bottom',scrub:reduced?false:1.2}});
-  timeline.to(cameraStops.map((_,i)=>({i})),{duration:1,ease:'none',onUpdate(){const p=this.progress()*6,idx=Math.min(5,Math.floor(p)),f=p-idx,a=cameraStops[idx],b=cameraStops[idx+1];camera.position.set(THREE.MathUtils.lerp(a.x,b.x,f),THREE.MathUtils.lerp(a.y,b.y,f),THREE.MathUtils.lerp(a.z,b.z,f));camera.lookAt(0,0,camera.position.z-8);}});
-  if(!reduced){
-    gsap.fromTo(animated.logo.scale,{x:.25,y:.25,z:.25},{x:1,y:1,z:1,duration:1,scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom top',scrub:true}});
-    gsap.to(animated.parts.children.map(p=>p.position),{x:(i)=>((i%3)-1)*1.9,y:(i)=>((i/3|0)-.5)*1.7,duration:1,stagger:.05,scrollTrigger:{trigger:'.capability-section',start:'top 75%',end:'bottom 30%',scrub:true}});
-    gsap.to(animated.traveller.position,{x:3.2,duration:1,scrollTrigger:{trigger:'.method-section',start:'top 70%',end:'bottom 30%',scrub:true}});
-  }
-  ScrollTrigger.refresh();
-}
 function animate(){
   frame=requestAnimationFrame(animate);const elapsed=clock.getElapsedTime();
   if(animated.head){animated.head.position.x=-2.8+((elapsed*.7)%5.6);animated.head.position.z=-1.2+Math.sin(elapsed*1.2)*.7;}
