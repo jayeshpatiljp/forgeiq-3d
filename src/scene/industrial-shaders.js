@@ -5,7 +5,7 @@ export function applyBrushedSteelShader(material) {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <roughnessmap_fragment>',
       `#include <roughnessmap_fragment>
-       float forgeGrain = sin(vUv.y * 520.0) * 0.012 + sin(vUv.y * 91.0) * 0.018;
+       float forgeGrain = sin(vViewPosition.y * 520.0) * 0.012 + sin(vViewPosition.y * 91.0) * 0.018;
        roughnessFactor = clamp(roughnessFactor + forgeGrain, 0.12, 0.82);`
     );
     shader.fragmentShader = shader.fragmentShader.replace(
