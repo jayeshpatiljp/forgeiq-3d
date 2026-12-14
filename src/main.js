@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import gsap from 'gsap';
 import { initScrollExperience } from './interaction/scroll.js';
 import './style.css';
 import { siteConfig } from './config/site.config.js';
 import { createBrushedSteelMaterial, createPrecisionPart, createSheetMetalPanel, createStudioEnvironment, createPrecisionGear, createMountingBracket } from './scene/industrial-models.js';
+import { applyBrushedSteelShader, createLaserMaterial, createLaserHalo, createLightShaft } from './scene/industrial-shaders.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = document.querySelector('#webgl');
@@ -24,25 +29,25 @@ form.addEventListener('submit', event => {
   form.reset();
 });
 
-let renderer, scene, camera, frame = 0;
+let renderer, scene, camera, composer, frame = 0;
 const clock = new THREE.Clock();
 const world = new THREE.Group();
-const animated = { parts: [], sparks: [], logo: null, head: null, sheet: null, gear: null, bracket: null, particles: null };
+const animated = { parts: [], sparks: [], logo: null, head: null, sheet: null, gear: null, bracket: null, particles: null, laserMaterial: null, laserHalo: null };
 const palette = { lime:0xc5f36b, cyan:0x68d9e8, orange:0xff9c55, steel:0x6d8795, dark:0x182631 };
 
 function box(w,h,d,mat,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;return m;}
 function createScene(){
   try{renderer=new THREE.WebGLRenderer({canvas,antialias:innerWidth>700,alpha:true,powerPreference:'high-performance'});}catch(e){document.documentElement.classList.add('webgl-fallback');boot.classList.add('done');return;}
-  renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.35:1.8));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.5:2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
   scene=new THREE.Scene();scene.environment=createStudioEnvironment(renderer);scene.environmentIntensity=1.15;scene.fog=new THREE.FogExp2(0x090e14,.018);
   camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,.1,180);camera.position.set(0,1.8,12);camera.lookAt(0,0,0);
   scene.add(new THREE.HemisphereLight(0xc4e7ef,0x101720,1.45));
-  const key=new THREE.DirectionalLight(0xe4f4ff,3.2);key.position.set(-5,9,8);scene.add(key);
+  const key=new THREE.DirectionalLight(0xe4f4ff,4.2);key.position.set(-5,9,8);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.near=.5;key.shadow.camera.far=90;key.shadow.bias=-.00018;scene.add(key);
   const rim=new THREE.PointLight(palette.cyan,55,30);rim.position.set(5,4,-10);scene.add(rim);
-  const warm=new THREE.PointLight(palette.orange,42,28);warm.position.set(-5,1,-28);scene.add(warm);
+  const warm=new THREE.PointLight(palette.orange,58,34);warm.position.set(-5,1,-28);scene.add(warm);scene.add(createLightShaft());
   scene.add(world);
-  const steel=createBrushedSteelMaterial(), dark=new THREE.MeshStandardMaterial({color:0x182630,metalness:.82,roughness:.38}), edgeMat=new THREE.MeshStandardMaterial({color:0x9ab2bd,metalness:.9,roughness:.25});
+  const steel=applyBrushedSteelShader(createBrushedSteelMaterial()), dark=new THREE.MeshStandardMaterial({color:0x182630,metalness:.82,roughness:.38}), edgeMat=new THREE.MeshStandardMaterial({color:0x9ab2bd,metalness:.9,roughness:.25});
   // Procedural extruded FORGEIQ wordmark: a seven-glyph cut-steel stencil.
   const logo=new THREE.Group();
   const frameMat=new THREE.MeshStandardMaterial({color:palette.lime,metalness:.65,roughness:.22,emissive:palette.lime,emissiveIntensity:.24});
@@ -71,7 +76,7 @@ function createScene(){
   const bridge=box(.65,.18,.55,edgeMat,0,.15,0);headGroup.add(bridge);
   const nozzle=new THREE.Mesh(new THREE.ConeGeometry(.17,.48,8),new THREE.MeshStandardMaterial({color:0x243640,metalness:.8,roughness:.2}));nozzle.position.y=-.18;headGroup.add(nozzle);animated.head=headGroup;
   const laser=new THREE.PointLight(palette.orange,45,4);laser.position.y=-.55;headGroup.add(laser);
-  const beam=box(.025,.025,2.4,new THREE.MeshBasicMaterial({color:palette.orange}),0,-.48,0);beam.rotation.y=Math.PI/2;headGroup.add(beam);
+  const laserMaterial=createLaserMaterial();const beam=new THREE.Mesh(new THREE.CylinderGeometry(.025,.075,1.22,20,1,true),laserMaterial);beam.position.set(0,-.78,0);headGroup.add(beam);animated.laserMaterial=laserMaterial;const laserHalo=createLaserHalo();laserHalo.position.set(0,-1.36,0);headGroup.add(laserHalo);animated.laserHalo=laserHalo;
   const sparksGeo=new THREE.BufferGeometry(),sparkCount=280,positions=new Float32Array(sparkCount*3),vel=new Float32Array(sparkCount*3);
   for(let i=0;i<sparkCount;i++){positions[i*3]=(Math.random()-.5)*.12;positions[i*3+1]=(Math.random()-.5)*.12;positions[i*3+2]=(Math.random()-.5)*.12;vel[i*3]=(Math.random()-.5)*.018;vel[i*3+1]=Math.random()*.045;vel[i*3+2]=(Math.random()-.5)*.035;}
   sparksGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
@@ -104,19 +109,20 @@ function createScene(){
   // Floor grid and soft light shafts.
   const grid=new THREE.GridHelper(180,90,0x29404b,0x1b2a34);grid.position.set(0,-2.1,-37);scene.add(grid);
   window.addEventListener('resize',onResize,{passive:true});
+  composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.48,.55,.78));composer.addPass(new OutputPass());
   initScrollExperience(camera, { reducedMotion: reduced });
   boot.classList.add('done');
   animate();
 }
-function onResize(){if(!renderer||!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.25:1.8));renderer.setSize(innerWidth,innerHeight,false);}
+function onResize(){if(!renderer||!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.25:1.8));renderer.setSize(innerWidth,innerHeight,false);if(composer)composer.setSize(innerWidth,innerHeight);}
 function animate(){
   frame=requestAnimationFrame(animate);const elapsed=clock.getElapsedTime();
   if(animated.head){animated.head.position.x=-2.8+((elapsed*.7)%5.6);animated.head.position.z=-1.2+Math.sin(elapsed*1.2)*.7;}
   if(animated.logo){animated.logo.rotation.y=Math.sin(elapsed*.4)*.035;}if(animated.laserTrace){animated.laserTrace.position.x=-4.5+((elapsed*.8)%9);}
   if(animated.gear)animated.gear.rotation.z=elapsed*.08;
-  if(animated.particles)animated.particles.rotation.z=-elapsed*.025;
+  if(animated.particles)animated.particles.rotation.z=-elapsed*.025;if(animated.laserMaterial)animated.laserMaterial.uniforms.uTime.value=elapsed;if(animated.laserHalo){animated.laserHalo.material.opacity=.55+.3*Math.sin(elapsed*16);animated.laserHalo.scale.setScalar(.85+.18*Math.sin(elapsed*11));}
   if(animated.sparks.length){for(const s of animated.sparks){const a=s.geo.attributes.position;for(let i=0;i<s.count;i++){let y=a.array[i*3+1];y+=s.vel[i*3+1];if(y>.9){y=-.15;a.array[i*3]=(Math.random()-.5)*.16;a.array[i*3+2]=(Math.random()-.5)*.16;}a.array[i*3+1]=y;}a.needsUpdate=true;}}
-  renderer.render(scene,camera);
+  composer ? composer.render() : renderer.render(scene,camera);
 }
 if(!reduced){
   document.querySelectorAll('.service').forEach(card=>{card.addEventListener('pointermove',e=>{const r=card.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;card.style.transform=`perspective(900px) rotateY(${x*5}deg) rotateX(${-y*5}deg) translateY(-3px)`;});card.addEventListener('pointerleave',()=>card.style.transform='');});
